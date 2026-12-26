@@ -193,8 +193,27 @@ func basicLit(vv reflect.Value, kind token.Token, builtinType string, v interfac
 	if err != nil {
 		return Result{}, err
 	}
+	// Format numeric values from their kind rather than with fmt.Sprint(v):
+	// for a named type with a String method (e.g. time.Duration), fmt.Sprint
+	// produces the String() output ("1h30m0s"), which is not a valid Go
+	// literal. String values arrive pre-quoted in v and are used as-is.
+	literal := fmt.Sprint(v)
+	switch vv.Kind() {
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		literal = strconv.FormatInt(vv.Int(), 10)
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
+		literal = strconv.FormatUint(vv.Uint(), 10)
+	case reflect.Float32:
+		literal = strconv.FormatFloat(vv.Float(), 'g', -1, 32)
+	case reflect.Float64:
+		literal = strconv.FormatFloat(vv.Float(), 'g', -1, 64)
+	case reflect.Complex64:
+		literal = strconv.FormatComplex(vv.Complex(), 'g', -1, 64)
+	case reflect.Complex128:
+		literal = strconv.FormatComplex(vv.Complex(), 'g', -1, 128)
+	}
 	if opt.Unqualify && vv.Type().Name() == builtinType && vv.Type().PkgPath() == "" {
-		return Result{AST: ast.NewIdent(fmt.Sprint(v))}, nil
+		return Result{AST: ast.NewIdent(literal)}, nil
 	}
 	if opt.ExportedOnly && typeExpr.RequiresUnexported {
 		return Result{RequiresUnexported: true}, nil
@@ -202,7 +221,7 @@ func basicLit(vv reflect.Value, kind token.Token, builtinType string, v interfac
 	return Result{
 		AST: &ast.CallExpr{
 			Fun:  typeExpr.AST,
-			Args: []ast.Expr{ast.NewIdent(fmt.Sprint(v))},
+			Args: []ast.Expr{ast.NewIdent(literal)},
 		},
 		RequiresUnexported: typeExpr.RequiresUnexported,
 	}, nil
@@ -318,7 +337,7 @@ func computeAST(v reflect.Value, opt *Options, cycleDetector *cycleDetector, pro
 			return Result{}, err
 		}
 		if vv.Type().Name() == "bool" && vv.Type().PkgPath() == "" {
-			return Result{AST: ast.NewIdent(fmt.Sprint(v))}, nil
+			return Result{AST: ast.NewIdent(strconv.FormatBool(vv.Bool()))}, nil
 		}
 		if opt.ExportedOnly && boolType.RequiresUnexported {
 			return Result{RequiresUnexported: true}, nil
@@ -326,7 +345,7 @@ func computeAST(v reflect.Value, opt *Options, cycleDetector *cycleDetector, pro
 		return Result{
 			AST: &ast.CallExpr{
 				Fun:  boolType.AST,
-				Args: []ast.Expr{ast.NewIdent(fmt.Sprint(v))},
+				Args: []ast.Expr{ast.NewIdent(strconv.FormatBool(vv.Bool()))},
 			},
 			RequiresUnexported: boolType.RequiresUnexported,
 		}, nil

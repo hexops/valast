@@ -187,6 +187,43 @@ three`),
 	}
 }
 
+type stringerInt int
+
+func (stringerInt) String() string { return "stringerInt!" }
+
+type stringerFloat float64
+
+func (stringerFloat) String() string { return "stringerFloat!" }
+
+type stringerBool bool
+
+func (stringerBool) String() string { return "stringerBool!" }
+
+// TestString_namedStringerScalars is a regression test for
+// https://github.com/hexops/valast/issues/11: named scalar types with a
+// String method (such as time.Duration) must be rendered as numeric/bool
+// literals, not as their String() output, which is not valid Go syntax.
+func TestString_namedStringerScalars(t *testing.T) {
+	tests := []struct {
+		name  string
+		input interface{}
+		want  string
+	}{
+		{name: "time.Duration", input: time.Hour + 30*time.Minute, want: "time.Duration(5400000000000)"},
+		{name: "negative time.Duration", input: -time.Second, want: "time.Duration(-1000000000)"},
+		{name: "named int with String method", input: stringerInt(42), want: "valast.stringerInt(42)"},
+		{name: "named float with String method", input: stringerFloat(1.5), want: "valast.stringerFloat(1.5)"},
+		{name: "named bool with String method", input: stringerBool(true), want: "valast.stringerBool(true)"},
+	}
+	for _, tst := range tests {
+		t.Run(tst.name, func(t *testing.T) {
+			if got := String(tst.input); got != tst.want {
+				t.Errorf("String(%#v) = %q, want %q", tst.input, got, tst.want)
+			}
+		})
+	}
+}
+
 // TestRecursion tests how recursive and cyclic data types/values are handled.
 func TestRecursion(t *testing.T) {
 	type foo struct {
